@@ -138,6 +138,10 @@ ServoConfigurator::ServoConfigurator(FlashStorage* pFlashStorage, uint8_t storag
       // todo error handling
     }
 
+    if (lowerLimit < MIN_SERVO || lowerLimit > MAX_SERVO) lowerLimit = DEF_MIN_SERVO;
+    if (upperLimit < MIN_SERVO || upperLimit > MAX_SERVO) upperLimit = DEF_MAX_SERVO;
+    if (speed < MIN_MOVE || speed > MAX_MOVE) speed = CNG_POS_SLOW;
+
     pServo[i]->setLowerLimit(lowerLimit);
     pServo[i]->setUpperLimit(upperLimit);
     pServo[i]->setSpeed(speed);
@@ -271,6 +275,10 @@ void ServoConfigurator::processModeServo(uint8_t servoNumber, uint8_t ledValue)
     if (state == eState::Init || state == eState::ServoSel)
     {
       housekeepingTasks(servoNumber);
+    }
+    else if ((state == eState::Speed || state == eState::SpeedButtons) && selectedServo == servoNumber)
+    {
+      wipe(); // The servo keeps wiping even if the LED value stays the same
     }
     return; 
   }
@@ -459,10 +467,11 @@ void ServoConfigurator::readMinMax(uint8_t ledValue)
 
 
 //--------------
-void ServoConfigurator::readSpeed(uint8_t ledValue)
+void ServoConfigurator::wipe()
 //--------------
+// Moves the selected servo between its limits. Is called in the speed states
+// with every process() cycle, also if the LED value didn't change
 {
-  // Wipe
   StatefulServoController* pCurrent = pServo[selectedServo];
   uint32_t t = millis();
   if (!pCurrent->isMoving())
@@ -480,6 +489,15 @@ void ServoConfigurator::readSpeed(uint8_t ledValue)
     }                                             //    No pause if the servo is slow and the travel distance high
   }
   else lastWipeTime = t; // Is not called if Sel_p->Move_Inc == 0
+}
+
+//--------------
+void ServoConfigurator::readSpeed(uint8_t ledValue)
+//--------------
+{
+  wipe();
+  StatefulServoController* pCurrent = pServo[selectedServo];
+  uint32_t t = millis();
 
   // Change the speed
   if (state == eState::SpeedButtons)

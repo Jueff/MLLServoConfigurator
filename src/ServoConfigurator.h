@@ -74,6 +74,7 @@ private:
   void processTerServo(uint8_t LED_pwm);
   void readMinMaxButton(uint8_t ledValue);
   void readMinMax(uint8_t ledValue);
+  void wipe();
   void readSpeed(uint8_t ledValue);
   inline int16_t ledValueToSpeed(uint8_t value);
   bool isServoSelected() const; // true if a valid servo is selected for configuration, false otherwise
