@@ -66,6 +66,8 @@ using eButtonMode = ServoConfigurator::eButtonMode;
 #define FLASHBLOCK_TYPE_SPEED    0xF1
 #define FLASHBLOCK_TYPE_POSITION 0xF2
 
+#define MIN_LIMIT_DISTANCE    (10*5)  // [us]/5   minimum distance between lower and upper limit
+
 #define DISABLE_TIMEOUT           250
 #define SAVE_TIMEOUT             2500
 
@@ -79,6 +81,9 @@ ServoConfigurator::ServoConfigurator(FlashStorage* pFlashStorage, uint8_t storag
   lastAction = eAction::None;
   state = eState::Init;
   buttonMode = eButtonMode::ModeNone;
+  limitsCaptured = false;
+  currentMinVal = DEF_MIN_SERVO;
+  currentMaxVal = DEF_MAX_SERVO;
   this->pFlashStorage = pFlashStorage;
   this->storageOffset = storageOffset;
   this->numberOfServos = numberOfServos;
@@ -187,6 +192,7 @@ void ServoConfigurator::changeModeServo(uint8_t servoNumber, eAction action)
         state = eState::MinMax;
         currentMinVal = pServo[selectedServo]->getMaximum();  // reset the values
         currentMaxVal = pServo[selectedServo]->getMinimum();  // reset the values
+        limitsCaptured = false;
         pServo[selectedServo]->buttonChanged = 0;
         //MLLSC_LOG(1, "s%d: eState::MinMax", storageOffset+i);
         break;
@@ -198,7 +204,8 @@ void ServoConfigurator::changeModeServo(uint8_t servoNumber, eAction action)
       {
         if (state == eState::MinMax || state == eState::MinMaxButtons)
         {
-          currentMaxVal = pServo[selectedServo]->getTarget();
+          // in button mode the current position is only a limit if the lower limit has been confirmed before
+          if (state == eState::MinMax || buttonMode >= eButtonMode::WaitEndMin) currentMaxVal = pServo[selectedServo]->getTarget();
           saveMinMax(selectedServo);
           pServo[selectedServo]->setTarget(pServo[selectedServo]->getCurrent(), true);
           MLLSC_LOG(1, "s%d: lowerLimit %d upperlimit %d\n", storageOffset+selectedServo, pServo[selectedServo]->getLowerLimit(), pServo[selectedServo]->getUpperLimit());
@@ -225,9 +232,9 @@ void ServoConfigurator::changeModeServo(uint8_t servoNumber, eAction action)
       }
       else if (state == eState::Init)
       {
-        MLLSC_LOG(1, "s%d: TerServo\n", storageOffset+selectedServo);         // Debug: State eState::TerServo (LED PWM 250)
-        state = eState::TerServo;
-        selectedServo = servoNumber;   // Prevent that other channels disable the mode again because then the mode is toggled permanently
+        // eState::TerServo (LED PWM 250) is not implemented yet, see processTerServo().
+        // Don't enter this state because it would block all servos of this configurator
+        MLLSC_LOG(1, "s%d: TerServo is not supported, ignored\n", storageOffset+servoNumber);
       }
       break;
 
@@ -459,6 +466,7 @@ void ServoConfigurator::readMinMax(uint8_t ledValue)
     auto target = pServo[selectedServo]->getTarget();
     if (target != 0)
     {
+      limitsCaptured = true;
       if (target < currentMinVal) currentMinVal = target;
       if (target > currentMaxVal) currentMaxVal = target;
     }
@@ -685,9 +693,20 @@ void ServoConfigurator::savePosition(uint8_t servoNumber)
   }
 }
 
+bool ServoConfigurator::areLimitsValid() const
+{
+  if (state == eState::MinMax && !limitsCaptured) return false;   // servo wasn't moved, only start values available
+  return abs(currentMaxVal - currentMinVal) >= MIN_LIMIT_DISTANCE; // upper < lower is allowed, inverts the direction
+}
+
 void ServoConfigurator::saveMinMax(uint8_t servoNumber)
 {
   if (servoNumber >= numberOfServos) return;
+  if (!areLimitsValid())
+  {
+    MLLSC_LOG(1, "s%d: limits min=%d max=%d are not valid, keep previous limits\n", storageOffset+servoNumber, currentMinVal, currentMaxVal);
+    return;
+  }
 
   pServo[servoNumber]->setLowerLimit(currentMinVal);
   pServo[servoNumber]->setUpperLimit(currentMaxVal);

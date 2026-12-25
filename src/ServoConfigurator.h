@@ -64,6 +64,7 @@ private:
   void changeModeServo(uint8_t servoNumber, eAction action);
   void processModeServo(uint8_t servoNumber, uint8_t ledValue);
   void controlServo(uint8_t ledValue, uint8_t servoNumber, bool limitRange);
+  bool areLimitsValid() const; // true if currentMinVal/currentMaxVal contain limits set by the user
   void saveMinMax(uint8_t servoNumber);
   void saveSpeed(uint8_t servoNumber);
   void savePosition(uint8_t servoNumber);
@@ -93,6 +94,7 @@ private:
 
   int16_t       currentMinVal;       // MinVal read im ReadMinMax()
   int16_t       currentMaxVal;       // MaxVal read im ReadMinMax()
+  bool          limitsCaptured;      // true if the servo was moved in MinMax mode, otherwise currentMinVal/currentMaxVal are not valid
   eButtonMode   buttonMode;          // Button Mode in ReadMinMaxButton()
 
 };
