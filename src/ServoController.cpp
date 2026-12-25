@@ -11,6 +11,7 @@
 
 #include "MLLServoConfigurator.h"
 #include "ServoController.h"
+#include "hardware/sync.h"
 
 ServoController* ServoController::first = NULL;
 ServoController* ServoController::last = NULL;
@@ -37,18 +38,20 @@ ServoController::ServoController(uint8_t pin, uint16_t min, uint16_t max, uint16
   lastValue = 0;
   disabled = true;
   pwm->setPWM_Int(pin, 50, 0);
-  if (first == NULL)
+
+  // The list is used by the timer interrupt, so the new entry has to be complete before it is added
+  next = NULL;
+  const uint32_t irq = save_and_disable_interrupts();
+  const bool isFirst = first == NULL;
+  if (isFirst) first = this;
+  else last->next = this;
+  last = this;
+  restore_interrupts(irq);
+
+  if (isFirst)
   {
-    first = this;
-    last = this;
     add_repeating_timer_us(20000, ServoController::repeating_timer_callback, NULL, &rTimer);    // 20ms timer for movement of the servo to target value
   }
-  else
-  {
-    last->next = this;
-    last = this;
-  }
-  next = NULL;
 }
 
 void ServoController::setCurrent(uint16_t value)
@@ -68,6 +71,7 @@ bool ServoController::setTarget(uint16_t value, bool checkLimits, bool immediate
     if (value == current && !immediateMove)
     {
       target = current;
+      lastValue = value;    // otherwise a return to the previous value is ignored if it was replaced before the movement started
       return true;
     }
     if (lastValue == value) return false;   // value didn't change
@@ -151,13 +155,23 @@ void ServoController::setDutyCycle()
 
 void ServoController::disable()
 {
+  bool switchedOff = false;
+  const uint32_t irq = save_and_disable_interrupts();   // the timer interrupt must not move the servo meanwhile
   if (!disabled && forceSet==0)   // don't disable the servo if we are currently moving
   {
-    MLLSC_LOG(1, "P%d : disable servo\n", pin);
+    if (current != target)
+    {
+      // The movement ends here. Without this the same target value is ignored afterwards
+      target = current;
+      lastValue = 0;
+    }
     pwm->setPWM_Int(pin, 50, 0);
     //digitalWrite(pin, HIGH);      // deaktivierter Zustand = HIGH
     disabled = true;
+    switchedOff = true;
   }
+  restore_interrupts(irq);
+  if (switchedOff) MLLSC_LOG(1, "P%d : disable servo\n", pin);
 }
 
 void ServoController::onTimer()

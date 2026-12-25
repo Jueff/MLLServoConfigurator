@@ -132,7 +132,7 @@ ServoConfigurator::ServoConfigurator(FlashStorage* pFlashStorage, uint8_t storag
     // read the position for the servo from flash storage, if not valid use default value
     if (pFlashStorage->getBlock(fbs, FLASHBLOCK_TYPE_POSITION, storageOffset + i))
     {
-      pFlashStorage->dumpMemory(fbs.getAddress(), 8); 
+      if (MLLServoConfigurator::LogLevel >= 1) pFlashStorage->dumpMemory(fbs.getAddress(), 8);
       position = fbs.getWord(0);
       MLLSC_LOG(1, "s%d: position storage for is valid\n", storageOffset+i, position);
     }
@@ -145,7 +145,7 @@ ServoConfigurator::ServoConfigurator(FlashStorage* pFlashStorage, uint8_t storag
 
     if (lowerLimit < MIN_SERVO || lowerLimit > MAX_SERVO) lowerLimit = DEF_MIN_SERVO;
     if (upperLimit < MIN_SERVO || upperLimit > MAX_SERVO) upperLimit = DEF_MAX_SERVO;
-    if (speed < MIN_MOVE || speed > MAX_MOVE) speed = CNG_POS_SLOW;
+    if (speed > MAX_MOVE) speed = CNG_POS_SLOW;     // 0 is valid, it is the maximum speed (LED PWM 218-222)
 
     pServo[i]->setLowerLimit(lowerLimit);
     pServo[i]->setUpperLimit(upperLimit);
@@ -176,13 +176,14 @@ void ServoConfigurator::changeModeServo(uint8_t servoNumber, eAction action)
     case eAction::Servo1:     //                 (LED PWM 230)
     case eAction::Servo2:     //                 (LED PWM 235)
     {
-      state = eState::ServoSel;
       auto newSel = (uint8_t)action - (uint8_t)eAction::Servo0;
       if (newSel < numberOfServos)
       {
         selectedServo = newSel;
         MLLSC_LOG(1, "%d servo selected\r\n", storageOffset+selectedServo);
       }
+      // without a selected servo all LED values would be ignored in this state
+      if (isServoSelected()) state = eState::ServoSel;
       break;
     }
 
