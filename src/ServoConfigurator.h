@@ -91,6 +91,7 @@ private:
   eAction       lastAction;          // actions for special functions
   eState        state;               // Modes for the configuration state machine
   uint8_t       selectedServo;       // Number of the selected servo
+  uint8_t       setupChannel;        // Channel which has selected the servo, only this one controls the setup
 
   int16_t       currentMinVal;       // MinVal read im ReadMinMax()
   int16_t       currentMaxVal;       // MaxVal read im ReadMinMax()

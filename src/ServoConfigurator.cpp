@@ -78,6 +78,7 @@ ServoConfigurator::ServoConfigurator(FlashStorage* pFlashStorage, uint8_t storag
   lastChangeTime = 0;
   lastWipeTime = 0;
   selectedServo = NO_SERVO_SEL;
+  setupChannel = NO_SERVO_SEL;
   lastAction = eAction::None;
   state = eState::Init;
   buttonMode = eButtonMode::ModeNone;
@@ -180,6 +181,7 @@ void ServoConfigurator::changeModeServo(uint8_t servoNumber, eAction action)
       if (newSel < numberOfServos)
       {
         selectedServo = newSel;
+        setupChannel = servoNumber;   // like the ATTiny: the servo may be selected by another channel, which has to be able to leave the setup
         MLLSC_LOG(1, "%d servo selected\r\n", storageOffset+selectedServo);
       }
       // without a selected servo all LED values would be ignored in this state
@@ -256,6 +258,7 @@ void ServoConfigurator::changeModeServo(uint8_t servoNumber, eAction action)
         state = eState::Init;
         MLLSC_LOG(1, "s%d: change to eState::Init\n", storageOffset, state);
         selectedServo = NO_SERVO_SEL;
+        setupChannel = NO_SERVO_SEL;
       }
       break;
     }
@@ -284,7 +287,7 @@ void ServoConfigurator::processModeServo(uint8_t servoNumber, uint8_t ledValue)
     {
       housekeepingTasks(servoNumber);
     }
-    else if ((state == eState::Speed || state == eState::SpeedButtons) && selectedServo == servoNumber)
+    else if ((state == eState::Speed || state == eState::SpeedButtons) && setupChannel == servoNumber)
     {
       wipe(); // The servo keeps wiping even if the LED value stays the same
     }
@@ -292,7 +295,7 @@ void ServoConfigurator::processModeServo(uint8_t servoNumber, uint8_t ledValue)
   }
   ledValues[servoNumber] = ledValue;
 
-  if (state == eState::Init || selectedServo == servoNumber)
+  if (state == eState::Init || setupChannel == servoNumber)
   {
     eAction action = ledValueToAction(ledValue); // 0=0, 1-222=-1, 223-227=1, 228-232=2, 233-237=3, 238-242=4, 243-247=5, 248-252=6, 253-255=7
     //if (((int8_t)action)>1) MLLSC_LOG(1, "s%d: ProcModeServer: state %d LED_pwm %d Action %d\r\n", storageOffset+servoNumber, state, ledValue, action);
