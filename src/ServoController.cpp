@@ -12,6 +12,7 @@
 #include "MLLServoConfigurator.h"
 #include "ServoController.h"
 #include "hardware/sync.h"
+#include "hardware/pwm.h"
 
 ServoController* ServoController::first = NULL;
 ServoController* ServoController::last = NULL;
@@ -35,6 +36,9 @@ ServoController::ServoController(uint8_t pin, uint16_t min, uint16_t max, uint16
   upperLimit = max;
   forceSet = 0;
   target = current = -1;
+  writtenPos = outputPos = -1;
+  writeTime = 0;
+  writePending = false;
   lastValue = 0;
   disabled = true;
   pwm->setPWM_Int(pin, 50, 0);
@@ -60,6 +64,7 @@ void ServoController::setCurrent(uint16_t value)
   else if (value > max) current = max;
   else current = value;
   target = current;
+  writtenPos = outputPos = current;
 }
 
 bool ServoController::setTarget(uint16_t value, bool checkLimits, bool immediateMove)
@@ -117,8 +122,24 @@ bool ServoController::setTarget(uint16_t value, bool checkLimits, bool immediate
   return true;
 }
   
+// The PWM uses a new value not before the start of the next period
+bool ServoController::isOutputPending() const
+{
+  if (!writePending) return false;
+  const uint32_t elapsed = time_us_32() - writeTime;
+  if (elapsed >= 20000) return false;
+  const uint slice = pwm_gpio_to_slice_num(pin);
+  const uint32_t sincePeriodStart = (uint32_t)pwm_get_counter(slice) * 20000 / (pwm_hw->slice[slice].top + 1);
+  return elapsed <= sincePeriodStart;
+}
+
 void ServoController::setDutyCycle()
 {
+  if (writePending && !isOutputPending())
+  {
+    outputPos = writtenPos;
+    writePending = false;
+  }
   if (forceSet==0)
   {
     if (disabled) return;
@@ -149,7 +170,15 @@ void ServoController::setDutyCycle()
   if (disabled) 
     pwm->setPWM_Int(pin, 50, 0);
   else
+  {
     pwm->setPWM_Int(pin, 50, current);
+    if (current != writtenPos)
+    {
+      writtenPos = current;
+      writeTime = time_us_32();
+      writePending = true;
+    }
+  }
   //MLLSC_LOG(1, "P%d : duty cycle target %d current %d\n", pin, target, current);
 }
 
@@ -159,6 +188,13 @@ void ServoController::disable()
   const uint32_t irq = save_and_disable_interrupts();   // the timer interrupt must not move the servo meanwhile
   if (!disabled && forceSet==0)   // don't disable the servo if we are currently moving
   {
+    if (isOutputPending())
+    {
+      // The last step isn't output any longer, so the servo is still at the previous position
+      current = outputPos;
+    }
+    writtenPos = outputPos = current;
+    writePending = false;
     if (current != target)
     {
       // The movement ends here. Without this the same target value is ignored afterwards
@@ -206,7 +242,7 @@ void ServoController::setUpperLimit(uint16_t value)
 
 bool ServoController::isMoving() const
 {
-  return current != target || forceSet > 0;
+  return current != target || forceSet > 0 || (!disabled && isOutputPending());
 }
 
 bool ServoController::isInverted() const

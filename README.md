@@ -36,6 +36,7 @@ Die ServoController-Klasse verwaltet einen einzelnen Servo-Motor über PWM auf e
 
 #### English
 - A servo doesn't ignore a value any longer if the movement to it was interrupted or if the value was replaced before the movement started.
+- A servo reaches its target also if it was switched off by 0 immediately before the last step was output.
 - The stored maximum speed (LED value 218-222) is also used after a restart. **Please note:** servos with this setting really move that fast after the update, before they used the lowest speed after each restart.
 - Limits are checked before they are stored, unusable limits are ignored and the previous ones are kept. The last position is used as upper limit, so set the lower position first.
 - LED value 250 without a selected servo and the selection of a servo which doesn't exist don't block the other servos any longer.
@@ -45,6 +46,7 @@ Die ServoController-Klasse verwaltet einen einzelnen Servo-Motor über PWM auf e
 
 #### Deutsch
 - Ein Servo ignoriert einen Wert nicht mehr, wenn die Bewegung dorthin abgebrochen oder der Wert vor Beginn der Bewegung ersetzt wurde.
+- Ein Servo erreicht sein Ziel auch dann, wenn er unmittelbar vor der Ausgabe des letzten Schritts durch 0 abgeschaltet wurde.
 - Die gespeicherte höchste Geschwindigkeit (LED-Wert 218-222) gilt auch nach einem Neustart. **Achtung:** Servos mit dieser Einstellung bewegen sich nach dem Update tatsächlich so schnell, vorher liefen sie nach jedem Neustart mit der langsamsten Geschwindigkeit.
 - Grenzwerte werden vor dem Speichern geprüft, unbrauchbare werden verworfen und die bisherigen bleiben erhalten. Die letzte Position gilt als oberer Grenzwert, daher zuerst die untere Position einstellen.
 - LED-Wert 250 ohne ausgewählten Servo und die Auswahl eines nicht vorhandenen Servos blockieren die anderen Servos nicht mehr.
