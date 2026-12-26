@@ -47,11 +47,16 @@ public:
 
 protected:
   void setDutyCycle();
+  bool isOutputPending() const;
 
     RP2040_PWM* pwm;
     int         lastValue;
     int         current;
     int         target;
+    int         writtenPos;     // position last written to the PWM
+    int         outputPos;      // last position for which a pulse was really created
+    uint32_t    writeTime;      // time in us when writtenPos was written
+    volatile bool writePending; // the PWM uses a new value not before the next period, until then no pulse was created for it
     bool        disabled;  // set to true if PWM should by turned off and pin set to high
     byte        forceSet;  // set to value > 0 to notify onTimer to set the duty cycle even if the target value is reached, e.g. after a new target value is set with immediateMove=true
     uint8_t     pin;
