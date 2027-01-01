@@ -68,6 +68,12 @@ using eButtonMode = ServoConfigurator::eButtonMode;
 
 #define MIN_LIMIT_DISTANCE    (10*5)  // [us]/5   minimum distance between lower and upper limit
 
+// A command must be sent as a jump. A steadily changing value, e.g. of a heartbeat LED which is received because
+// of a wrong configuration, passes all commands one after another and would start the setup and store wrong values.
+// The servo selection is only accepted directly after the value 0 (servo off), 240 only directly after the
+// selection value of the selected servo, see isCommandAccepted().
+#define MIN_MINMAX_JUMP         5   // 240: additionally at least this far from the previous value (235 -> 240)
+
 #define DISABLE_TIMEOUT           250
 #define SAVE_TIMEOUT             2500
 
@@ -77,6 +83,9 @@ ServoConfigurator::ServoConfigurator(FlashStorage* pFlashStorage, uint8_t storag
 {
   lastChangeTime = 0;
   lastWipeTime = 0;
+  rejectedCommands = 0;
+  selections = 0;
+  jumpCheck = true;
   selectedServo = NO_SERVO_SEL;
   setupChannel = NO_SERVO_SEL;
   lastAction = eAction::None;
@@ -181,6 +190,7 @@ void ServoConfigurator::changeModeServo(uint8_t servoNumber, eAction action)
       if (newSel < numberOfServos)
       {
         selectedServo = newSel;
+        selections++;
         setupChannel = servoNumber;   // like the ATTiny: the servo may be selected by another channel, which has to be able to leave the setup
         MLLSC_LOG(1, "%d servo selected\r\n", storageOffset+selectedServo);
       }
@@ -293,6 +303,7 @@ void ServoConfigurator::processModeServo(uint8_t servoNumber, uint8_t ledValue)
     }
     return; 
   }
+  short previousValue = ledValues[servoNumber];
   ledValues[servoNumber] = ledValue;
 
   if (state == eState::Init || setupChannel == servoNumber)
@@ -301,7 +312,7 @@ void ServoConfigurator::processModeServo(uint8_t servoNumber, uint8_t ledValue)
     //if (((int8_t)action)>1) MLLSC_LOG(1, "s%d: ProcModeServer: state %d LED_pwm %d Action %d\r\n", storageOffset+servoNumber, state, ledValue, action);
     MLLSC_LOG(1, "s%d: ProcModeServer: state %d LED_pwm %d Action %d\r\n", storageOffset + servoNumber, state, ledValue, action);
 
-    if (action != eAction::Invalid && action != lastAction)
+    if (action != eAction::Invalid && action != lastAction && isCommandAccepted(servoNumber, action, previousValue, ledValue))
     {
       if (isServoSelected()) MLLSC_LOG(1, "s%d: Action %d\n", storageOffset+servoNumber, action); // Debug
       lastAction = action;
@@ -323,6 +334,60 @@ void ServoConfigurator::processModeServo(uint8_t servoNumber, uint8_t ledValue)
     }
     if (isServoSelected()) pServo[selectedServo]->lastLedValue = ledValue;
   }
+}
+
+//----------------------------------------------------------------------
+bool ServoConfigurator::isCommandAccepted(uint8_t servoNumber, eAction action, short previousValue, uint8_t ledValue)
+//----------------------------------------------------------------------
+// The configurators (Excel, MobaLedLib Studio) send 0, then jump directly to the servo selection and from there
+// to 240. A steadily rising or falling value, e.g. of a heartbeat LED, never reaches 0 directly before a selection
+// and reaches 240 from the neighbouring command. Such a selection or 240 is ignored like any value above 220,
+// so the setup can't be started by it. The other commands only have an effect after these two.
+// 0 itself can't be required before the other commands: it cancels the setup (eAction::None).
+{
+  if (!jumpCheck) return true;         // switched off by setJumpCheck(false)
+  bool accepted = true;
+  switch (action)
+  {
+  case eAction::Servo0:
+  case eAction::Servo1:
+  case eAction::Servo2:
+    accepted = previousValue == 0;     // also not as the first value after the start (previousValue -1)
+    break;
+  case eAction::SetMinMax:             // directly after the selection value of the selected servo (also not after 245)
+    accepted = previousValue >= 0 && isServoSelected()
+            && (uint8_t)ledValueToAction((uint8_t)previousValue) == (uint8_t)eAction::Servo0 + selectedServo
+            && abs(ledValue - previousValue) >= MIN_MINMAX_JUMP;
+    break;
+  default:
+    break;
+  }
+  if (!accepted)
+  {
+    rejectedCommands++;
+    MLLSC_LOG(1, "s%d: LED value %d after %d isn't a command, ignored\n", storageOffset + servoNumber, ledValue, previousValue);
+  }
+  return accepted;
+}
+
+uint32_t ServoConfigurator::getRejectedCommands() const
+{
+  return rejectedCommands;
+}
+
+uint32_t ServoConfigurator::getSelections() const
+{
+  return selections;
+}
+
+void ServoConfigurator::setJumpCheck(bool enabled)
+{
+  jumpCheck = enabled;
+}
+
+bool ServoConfigurator::isJumpCheckEnabled() const
+{
+  return jumpCheck;
 }
 
 //----------------------------------------------------------------------

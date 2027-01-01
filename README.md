@@ -32,6 +32,22 @@ Die ServoController-Klasse verwaltet einen einzelnen Servo-Motor über PWM auf e
 
 ## Release Notes
 
+### Version 1.4.0
+
+#### English
+- A servo is only selected (LED value 225, 230, 235) if the value directly before was 0, also not by the first value after the start. 240 is only accepted directly after the selection value of the selected servo (also not after 245) and as a jump of at least 5. 0 can't be required before the other commands because it cancels the setup; they only have an effect after a selection and 240. A steadily changing value, e.g. of a heartbeat LED which reaches the servo module because of a wrong configuration, no longer starts the setup, no longer stores wrong limits or speeds and no longer blocks the other servos.
+- The configurators have to send 0 before the servo selection: MobaLedLib Studio (Servo Test) and the Excel program, each from the version which contains this change. Older configurators need the check switched off (Excel 3.6.1 works as long as the servo stays selected, but not for a second setup in the same dialog).
+- The check can be switched off with `setJumpCheck(false)` for each `ServoConfigurator`, then the commands are evaluated like in 1.3.1. It is switched on by default.
+- `getSelections()` returns the number of accepted servo selections, e.g. to flash a status LED. `getRejectedCommands()` returns the number of ignored commands.
+- Stored data are compatible with 1.3.1.
+
+#### Deutsch
+- Ein Servo wird nur ausgewählt (LED-Wert 225, 230, 235), wenn unmittelbar davor der Wert 0 anlag, auch nicht durch den ersten Wert nach dem Start. 240 gilt nur unmittelbar nach dem Auswahlwert des ausgewählten Servos (also nicht nach 245) und als Sprung um mindestens 5. Vor den übrigen Befehlen lässt sich keine 0 verlangen, weil 0 das Einrichten abbricht; sie wirken ohnehin nur nach einer Auswahl und 240. Ein sich stetig ändernder Wert, zum Beispiel einer Heartbeat-LED, die wegen einer falschen Konfiguration beim Servomodul ankommt, startet das Einrichten nicht mehr, speichert keine falschen Grenzwerte oder Geschwindigkeiten mehr und blockiert die anderen Servos nicht mehr.
+- Die Konfiguratoren müssen vor der Servo-Auswahl 0 senden: MobaLedLib Studio (Servo Test) und das Excel-Programm, jeweils ab der Version mit dieser Änderung. Ältere Konfiguratoren brauchen die abgeschaltete Prüfung (Excel 3.6.1 geht, solange der Servo ausgewählt bleibt, aber nicht beim zweiten Einrichten im selben Dialog).
+- Die Prüfung lässt sich je `ServoConfigurator` mit `setJumpCheck(false)` abschalten, dann werden die Befehle wie in 1.3.1 ausgewertet. Standardmäßig ist sie eingeschaltet.
+- `getSelections()` liefert die Anzahl der angenommenen Servo-Auswahlen, zum Beispiel für ein Blinken der Status-LED. `getRejectedCommands()` liefert die Anzahl der ignorierten Befehle.
+- Gespeicherte Daten sind kompatibel zu 1.3.1.
+
 ### Version 1.3.1
 
 #### English
