@@ -59,6 +59,10 @@ public:
   bool isInSetup() const;
   bool isMoving() const;
   float getPercentage() const;
+  uint32_t getRejectedCommands() const;  // number of commands ignored because they weren't sent as a jump
+  uint32_t getSelections() const;        // number of accepted servo selections, e.g. to show a signal
+  void setJumpCheck(bool enabled);       // true (default): servo selection only after 0, 240 only after the selection, false: like 1.3.1
+  bool isJumpCheckEnabled() const;
 
 private:
   void changeModeServo(uint8_t servoNumber, eAction action);
@@ -79,6 +83,7 @@ private:
   void readSpeed(uint8_t ledValue);
   inline int16_t ledValueToSpeed(uint8_t value);
   bool isServoSelected() const; // true if a valid servo is selected for configuration, false otherwise
+  bool isCommandAccepted(uint8_t servoNumber, eAction action, short previousValue, uint8_t ledValue);
 
   StatefulServoController** pServo;
   short*                    ledValues;
@@ -86,6 +91,9 @@ private:
   uint8_t       storageOffset;
   uint8_t       numberOfServos;
   uint32_t      lastWipeTime;        // the last time in millis a wipe occured
+  uint32_t      rejectedCommands;    // commands ignored by isCommandAccepted()
+  uint32_t      selections;          // accepted servo selections, see getSelections()
+  bool          jumpCheck;           // commands are only accepted as a jump, see setJumpCheck()
   uint32_t      lastChangeTime;      // the last time in millis a change of the speed occured in SpeedButtons mode, used to avoid changing the speed to fast
 
   eAction       lastAction;          // actions for special functions
